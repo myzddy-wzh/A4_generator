@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>A4 资料排版器</title>
+  <style>
+    :root { font-family: "Microsoft YaHei", Arial, sans-serif; color: #172033; background: #edf1f7; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    .app { min-height: 100vh; display: grid; grid-template-columns: 360px minmax(0, 1fr); }
+    .controls { padding: 22px; overflow: auto; background: #fff; border-right: 1px solid #dce3ee; }
+    h1 { margin: 0 0 6px; font-size: 22px; }
+    .lead, .hint { color: #5b687b; font-size: 12px; line-height: 1.55; }
+    .lead { margin: 0 0 18px; }
+    .group { border-top: 1px solid #e4e9f0; margin-top: 17px; padding-top: 15px; }
+    .group:first-of-type { border-top: 0; margin-top: 0; padding-top: 0; }
+    h2 { margin: 0 0 10px; color: #31425d; font-size: 14px; }
+    label { display: block; margin: 10px 0 5px; color: #3f4c60; font-size: 12px; font-weight: 700; }
+    input, select, textarea, button { font: inherit; }
+    input[type="number"], select, textarea { width: 100%; border: 1px solid #c8d2e0; border-radius: 6px; color: inherit; background: #fff; }
+    input[type="number"], select { height: 34px; padding: 6px 8px; }
+    textarea { min-height: 170px; padding: 9px; resize: vertical; font-size: 13px; line-height: 1.55; }
+    .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .range-row { display: grid; grid-template-columns: 1fr 50px; align-items: center; gap: 8px; }
+    input[type="range"] { width: 100%; accent-color: #2b63bd; }
+    output { text-align: right; color: #334a6d; font-size: 12px; font-variant-numeric: tabular-nums; }
+    .check { display: flex; align-items: center; gap: 7px; margin-top: 11px; color: #3f4c60; font-size: 12px; }
+    .check label { margin: 0; font-weight: 400; }
+    .upload { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-height: 36px; cursor: pointer; border: 1px dashed #7294c7; border-radius: 6px; color: #2458aa; background: #f4f8ff; font-size: 13px; font-weight: 700; }
+    .upload input { display: none; }
+    .images { margin-top: 10px; display: grid; gap: 8px; }
+    .image-item { display: grid; grid-template-columns: 47px 1fr 24px; align-items: center; gap: 8px; padding: 6px; border: 1px solid #dbe3ef; border-radius: 6px; }
+    .image-item img { width: 47px; height: 36px; object-fit: cover; background: #eff3f8; }
+    .image-item button { border: 0; cursor: pointer; color: #a33c3c; background: transparent; font-size: 18px; }
+    .image-name { overflow: hidden; color: #43536b; font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+    .image-size { display: flex; align-items: center; gap: 6px; }
+    .image-size input { min-width: 0; }
+    .image-size span { width: 29px; color: #5d6b80; font-size: 10px; }
+    .workspace { min-width: 0; }
+    .bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 22px; background: #fff; border-bottom: 1px solid #dce3ee; }
+    .status { color: #526176; font-size: 12px; }
+    .status.warning { color: #9b480d; }
+    .scale-note { color: #65748a; font-size: 12px; }
+    .stage { min-height: calc(100vh - 58px); overflow: auto; padding: 28px; }
+    .pages { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: center; gap: 26px; }
+    .paper-wrap { position: relative; flex: 0 0 auto; }
+    .paper { --body-size: 10pt; --line-height: 1.28; position: absolute; top: 0; left: 0; overflow: hidden; color: #151515; background: #fffdf9; box-shadow: 0 2px 18px #24344c35; transform-origin: top left; }
+    .paper.portrait { width: 794px; height: 1123px; }
+    .paper.landscape { width: 1123px; height: 794px; }
+    .paper[data-scale] { transform: scale(var(--paper-scale)); }
+    .page-label { position: absolute; top: 6px; left: 7px; z-index: 1; padding: 3px 6px; color: #526176; background: #e8eef7; border-radius: 4px; font-size: 11px; }
+    .paper-content { width: 100%; height: 100%; overflow: hidden; column-gap: 18px; column-fill: auto; font-family: var(--chosen-font); font-size: var(--body-size); line-height: var(--line-height); }
+    .paper-content.cols-2 { column-count: 2; }
+    .paper-content.cols-3 { column-count: 3; }
+    .paper-content.cols-4 { column-count: 4; }
+    .paper-content.reserve-space { height: calc(100% - 69px); }
+    .block { break-inside: avoid-column; margin: 0 0 9px; }
+    .block.compact { margin-bottom: 2px; }
+    .block .heading { margin: 0 0 4px; color: #173d78; line-height: 1.16; }
+    .block .heading-1, .block .heading-2 { padding-bottom: 2px; border-bottom: 1px solid #345d9a; font-size: calc(var(--body-size) + 1.7pt); }
+    .block .heading-3 { color: #264d84; font-size: calc(var(--body-size) + .8pt); }
+    .block .heading-4 { font-size: calc(var(--body-size) + .35pt); }
+    .block .heading-5, .block .heading-6 { color: #405674; font-size: var(--body-size); }
+    .block p { margin: 0; text-align: justify; }
+    .block ul { margin: 0; padding-left: 1.1em; }
+    .block ol { margin: 0; padding-left: 1.25em; }
+    .block li { margin: 0 0 2px; }
+    .block blockquote { margin: 0; padding-left: .7em; border-left: 2px solid #99add0; color: #42536f; }
+    .block pre { margin: 0; padding: 5px; overflow: hidden; white-space: pre-wrap; background: #f0f3f8; font-family: Consolas, monospace; font-size: .88em; }
+    .block hr { margin: 5px 0; border: 0; border-top: 1px solid #aebbd0; }
+    .block a { color: #1d58aa; }
+    .image-block { break-inside: avoid-column; margin: 4px 0 9px; text-align: center; }
+    .image-block img { display: block; max-width: 100%; height: auto; margin: 0 auto; cursor: pointer; border: 1px solid transparent; }
+    .image-block img:hover, .image-block img.selected { border-color: #2d65bb; box-shadow: 0 0 0 2px #cbdcff; }
+    .image-row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: center; gap: 5px; break-inside: avoid-column; margin: 4px 0 9px; }
+    .image-row img { display: block; min-width: 0; max-width: 100%; height: auto; cursor: pointer; border: 1px solid transparent; object-fit: contain; }
+    .image-row img:hover, .image-row img.selected { border-color: #2d65bb; box-shadow: 0 0 0 2px #cbdcff; }
+    .paper-content.continuous .block { break-inside: auto; margin-bottom: 0; }
+    .paper-content.continuous .block .heading { margin-top: 5px; }
+    .reserve { position: absolute; height: 48px; border-top: 1px dashed #b8c2d1; color: #8995a6; font: 11px "Microsoft YaHei", sans-serif; padding-top: 5px; }
+    .empty { padding-top: 10px; color: #8a96a7; font-family: "Microsoft YaHei", sans-serif; font-size: 13px; }
+    @media (max-width: 820px) { .app { grid-template-columns: 1fr; } .controls { border-right: 0; border-bottom: 1px solid #dce3ee; } .stage { padding: 16px; } }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <aside class="controls">
+      <h1>A4 资料排版器</h1>
+      <p class="lead">将资料排进两张 A4 参考页。预览会按输入的屏幕物理尺寸估算真实纸张大小，不涉及打印。</p>
+
+      <section class="group">
+        <h2>文字与版式</h2>
+        <label for="font">字体</label>
+        <select id="font"><option value="kaiti">楷体（推荐）</option><option value="hand">手写感</option><option value="song">宋体</option><option value="sans">清晰无衬线</option></select>
+        <label for="fontSize">正文字号</label>
+        <div class="range-row"><input id="fontSize" type="range" min="4" max="18" step="0.5" value="10"><output id="fontSizeOut">10 pt</output></div>
+        <div class="two">
+          <div><label for="orientation">纸张方向</label><select id="orientation"><option value="portrait">竖版</option><option value="landscape">横版</option></select></div>
+          <div><label for="columns">分列数</label><select id="columns"><option value="2">两列</option><option value="3">三列</option><option value="4">四列</option></select></div>
+        </div>
+        <label for="lineHeight">行距</label>
+        <div class="range-row"><input id="lineHeight" type="range" min="1" max="1.8" step="0.05" value="1.28"><output id="lineHeightOut">1.28</output></div>
+        <label for="marginTop">页边距（上 / 右 / 下 / 左，mm）</label>
+        <div class="two"><input id="marginTop" type="number" min="0" max="50" step="1" value="10" aria-label="上页边距"><input id="marginRight" type="number" min="0" max="50" step="1" value="10" aria-label="右页边距"></div>
+        <div class="two" style="margin-top: 8px;"><input id="marginBottom" type="number" min="0" max="50" step="1" value="9" aria-label="下页边距"><input id="marginLeft" type="number" min="0" max="50" step="1" value="10" aria-label="左页边距"></div>
+        <label for="columnGap">列间距（mm）</label>
+        <input id="columnGap" type="number" min="0" max="30" step="1" value="5">
+      </section>
+
+      <section class="group">
+        <h2>段落紧凑</h2>
+        <label for="paragraphMode">资料的分段方式</label>
+        <select id="paragraphMode"><option value="continuous">连续排版（忽略普通换行）</option><option value="blank" selected>空行分段</option><option value="line">每次换行分段</option></select>
+        <label for="spacing">段落间距</label>
+        <select id="spacing"><option value="compact">不留空（最紧凑）</option><option value="normal" selected>留少量间距</option><option value="loose">空一行</option></select>
+        <div class="check"><input id="reserve" type="checkbox"><label for="reserve">每页底部预留一段空白，方便抄写时修正</label></div>
+      </section>
+
+      <section class="group">
+        <h2>资料内容</h2>
+        <label for="frontSource">正面内容</label>
+        <textarea id="frontSource" class="source" spellcheck="false" placeholder="# 一级章节&#10;正面资料内容。&#10;&#10;## 小节标题&#10;- 要点一&#10;- 要点二"></textarea>
+        <label for="backSource">背面内容</label>
+        <textarea id="backSource" class="source" spellcheck="false" placeholder="背面资料内容。图片会插入当前正在编辑的输入框。"></textarea>
+      </section>
+
+      <section class="group">
+        <h2>图片 / 思维导图</h2>
+        <label class="upload" for="imageInput">选择图片并插入当前位置<input id="imageInput" type="file" accept="image/*" multiple></label>
+        <div class="images" id="images"></div>
+        <p class="hint">插入后，可在这里拖动滑块缩放图片；也可以直接点击预览中的图片选中它。</p>
+      </section>
+
+      <section class="group">
+        <h2>真实尺寸参考</h2>
+        <div class="two">
+          <div><label for="screenDiagonal">屏幕对角线（英寸）</label><input id="screenDiagonal" type="number" min="5" max="100" step="0.1" value="24"></div>
+          <div><label for="screenRatio">屏幕比例</label><select id="screenRatio"><option value="16:9">16 : 9</option><option value="16:10">16 : 10</option><option value="3:2">3 : 2</option><option value="4:3">4 : 3</option></select></div>
+        </div>
+        <label for="previewScale">预览倍率</label>
+        <div class="range-row"><input id="previewScale" type="range" min="0.35" max="1.2" step="0.05" value="1"><output id="previewScaleOut">100%</output></div>
+        <p class="hint">输入显示器的实际尺寸和比例后，100% 表示 A4 约 210 × 297 mm 的屏幕物理大小。系统缩放、浏览器缩放会影响精度。</p>
+      </section>
+    </aside>
+
+    <section class="workspace">
+      <div class="bar"><span class="status" id="status">输入资料后会实时排版。</span><span class="scale-note" id="scaleNote"></span></div>
+      <div class="stage"><div class="pages" id="pages"></div></div>
+    </section>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const images = new Map();
+    const fontFamilies = {
+      kaiti: 'KaiTi, STKaiti, "FZKai-Z03", serif',
+      hand: '"Ma Shan Zheng", "STXingkai", "KaiTi", cursive',
+      song: 'SimSun, NSimSun, serif',
+      sans: '"Microsoft YaHei", "PingFang SC", Arial, sans-serif'
+    };
+
+    function escapeHtml(value) {
+      return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function isStructuralLine(line) {
+      return /^(#{1,6}\s+|\[\[image:[^\]]+\]\]$|!\[[^\]]*\]\([^)]*\)$|[-*+]\s+|\d+[.)]\s+|>\s?|```|---+$|\*\*\*+$)/.test(line.trim());
+    }
+
+    function sourceGroups(text, mode) {
+      const clean = text.replace(/\r/g, '').trim();
+      if (!clean) return [];
+      if (mode === 'line') return clean.split('\n').map((line) => [line.trim()]).filter((group) => group[0]);
+      if (mode === 'blank') return clean.split(/\n\s*\n/).map((group) => group.split('\n').map((line) => line.trim()).filter(Boolean)).filter((group) => group.length);
+
+      // In continuous mode, all ordinary text becomes one uninterrupted text flow.
+      const groups = [];
+      let prose = [];
+      const flush = () => { if (prose.length) { groups.push([prose.join(' ')]); prose = []; } };
+      clean.split('\n').forEach((raw) => {
+        const line = raw.trim();
+        if (!line) return;
+        if (isStructuralLine(line)) { flush(); groups.push([line]); }
+        else prose.push(line);
+      });
+      flush();
+      return groups;
+    }
+
+    function parseGroup(lines, blocks) {
+      if (!lines.length) return;
+      const first = lines[0];
+      const imageMatch = first.match(/^\[\[image:([^\]]+)\]\]$/);
+      const markdownImage = first.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+      const heading = first.match(/^(#{1,6})\s+(.+)$/);
+      if (imageMatch) { blocks.push({ type: 'image', id: imageMatch[1] }); parseGroup(lines.slice(1), blocks); return; }
+      if (markdownImage) { blocks.push({ type: 'external-image', alt: markdownImage[1], src: markdownImage[2] }); parseGroup(lines.slice(1), blocks); return; }
+      if (heading) { blocks.push({ type: 'heading', level: heading[1].length, content: heading[2] }); parseGroup(lines.slice(1), blocks); return; }
+      if (/^```/.test(first) && lines.length > 1) { blocks.push({ type: 'code', content: lines.slice(1, lines[lines.length - 1] === '```' ? -1 : undefined).join('\n') }); return; }
+      if (/^(---+|\*\*\*+)$/.test(first)) { blocks.push({ type: 'rule' }); parseGroup(lines.slice(1), blocks); return; }
+      if (lines.every((line) => /^>\s?/.test(line))) { blocks.push({ type: 'quote', content: lines.map((line) => line.replace(/^>\s?/, '')).join(' ') }); return; }
+      if (lines.every((line) => /^[-*+]\s+/.test(line))) { blocks.push({ type: 'ul', content: lines.map((line) => line.replace(/^[-*+]\s+/, '')) }); return; }
+      if (lines.every((line) => /^\d+[.)]\s+/.test(line))) { blocks.push({ type: 'ol', content: lines.map((line) => line.replace(/^\d+[.)]\s+/, '')) }); return; }
+      blocks.push({ type: 'p', content: lines.join(' ') });
+    }
+
+    function parseBlocks(source) {
+      const blocks = [];
+      sourceGroups(source, $('paragraphMode').value).forEach((group) => parseGroup(group, blocks));
+      const merged = [];
+      for (const block of blocks) {
+        const previous = merged[merged.length - 1];
+        if ((block.type === 'ul' || block.type === 'ol') && previous && previous.type === block.type) {
+          previous.content.push(...block.content);
+        } else if ((block.type === 'image' || block.type === 'external-image') && previous && previous.type === 'image-row') {
+          previous.images.push(block);
+        } else if (block.type === 'image' || block.type === 'external-image') {
+          merged.push({ type: 'image-row', images: [block] });
+        } else {
+          merged.push(block);
+        }
+      }
+      return merged;
+    }
+
+    function inlineMarkdown(value) {
+      let html = escapeHtml(value);
+      html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+      html = html.replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, '<strong>$1$2</strong>');
+      html = html.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+      html = html.replace(/(^|[^*])\*([^*]+)\*(?!\*)|(^|[^_])_([^_]+)_(?!_)/g, '$1$3<em>$2$4</em>');
+      html = html.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+      return html;
+    }
+
+    function blockNode(block, compact) {
+      const node = document.createElement('article');
+      if (block.type === 'image-row') {
+        node.className = 'image-row';
+        block.images.forEach((entry) => {
+          const stored = entry.type === 'image' ? images.get(entry.id) : null;
+          if (entry.type === 'image' && !stored) return;
+          const element = document.createElement('img');
+          element.src = stored ? stored.src : entry.src;
+          element.alt = stored ? stored.name : (entry.alt || '插入的图片');
+          element.style.width = `${stored ? stored.size : 48}%`;
+          if (stored) {
+            element.dataset.imageId = entry.id;
+            element.addEventListener('click', () => selectImage(entry.id));
+          }
+          element.addEventListener('error', () => { element.alt = '图片无法加载'; });
+          node.append(element);
+        });
+        return node.children.length ? node : null;
+      }
+      if (block.type === 'image') {
+        const image = images.get(block.id);
+        if (!image) return null;
+        node.className = 'image-block';
+        const element = document.createElement('img');
+        element.src = image.src;
+        element.alt = image.name;
+        element.dataset.imageId = block.id;
+        element.style.width = `${image.size}%`;
+        element.addEventListener('click', () => selectImage(block.id));
+        node.append(element);
+        return node;
+      }
+      if (block.type === 'external-image') {
+        node.className = 'image-block';
+        const element = document.createElement('img');
+        element.src = block.src;
+        element.alt = block.alt || '插入的图片';
+        element.style.width = '80%';
+        element.addEventListener('error', () => { element.alt = '图片无法加载：请检查地址或重新选择本地图片'; });
+        node.append(element);
+        return node;
+      }
+      node.className = `block ${compact ? 'compact' : ''}`;
+      if (block.type === 'heading') {
+        const heading = document.createElement(`h${Math.min(block.level, 6)}`);
+        heading.className = `heading heading-${block.level}`;
+        heading.innerHTML = inlineMarkdown(block.content);
+        node.append(heading);
+      } else if (block.type === 'ul' || block.type === 'ol') {
+        const list = document.createElement(block.type === 'ol' ? 'ol' : 'ul');
+        block.content.forEach((item) => { const line = document.createElement('li'); line.innerHTML = inlineMarkdown(item); list.append(line); });
+        node.append(list);
+      } else if (block.type === 'quote') {
+        const quote = document.createElement('blockquote'); quote.innerHTML = inlineMarkdown(block.content); node.append(quote);
+      } else if (block.type === 'code') {
+        const code = document.createElement('pre'); code.textContent = block.content; node.append(code);
+      } else if (block.type === 'rule') {
+        node.append(document.createElement('hr'));
+      } else if (block.type === 'list') {
+        const list = document.createElement('ul');
+        block.content.forEach((item) => { const line = document.createElement('li'); line.textContent = item; list.append(line); });
+        node.append(list);
+      } else {
+        const paragraph = document.createElement('p');
+        paragraph.innerHTML = inlineMarkdown(block.content); node.append(paragraph);
+      }
+      return node;
+    }
+
+    function paperTemplate(pageNo) {
+      const wrap = document.createElement('div');
+      wrap.className = 'paper-wrap';
+      const label = document.createElement('span');
+      label.className = 'page-label'; label.textContent = pageNo === 1 ? '正面' : '背面';
+      const paper = document.createElement('article');
+      paper.className = `paper ${$('orientation').value}`;
+      const mmToPx = 96 / 25.4;
+      const top = Math.max(0, Number($('marginTop').value) || 0) * mmToPx;
+      const right = Math.max(0, Number($('marginRight').value) || 0) * mmToPx;
+      const bottom = Math.max(0, Number($('marginBottom').value) || 0) * mmToPx;
+      const left = Math.max(0, Number($('marginLeft').value) || 0) * mmToPx;
+      paper.style.padding = `${top}px ${right}px ${bottom}px ${left}px`;
+      paper.dataset.scale = 'true';
+      paper.style.setProperty('--body-size', `${$('fontSize').value}pt`);
+      paper.style.setProperty('--line-height', $('lineHeight').value);
+      paper.style.setProperty('--chosen-font', fontFamilies[$('font').value]);
+      const content = document.createElement('div');
+      content.className = `paper-content cols-${$('columns').value}`;
+      content.style.columnGap = `${Math.max(0, Number($('columnGap').value) || 0) * mmToPx}px`;
+      if ($('paragraphMode').value === 'continuous') content.classList.add('continuous');
+      if ($('reserve').checked) content.classList.add('reserve-space');
+      paper.append(content);
+      if ($('reserve').checked) {
+        const reserve = document.createElement('div'); reserve.className = 'reserve'; reserve.textContent = '预留空白区';
+        reserve.style.left = `${left}px`; reserve.style.right = `${right}px`; reserve.style.bottom = `${Math.max(4, bottom / 2)}px`;
+        paper.append(reserve);
+      }
+      wrap.append(label, paper);
+      return { wrap, paper, content };
+    }
+
+    function isOverflowing(content) {
+      return content.scrollWidth > content.clientWidth + 1 || content.scrollHeight > content.clientHeight + 1;
+    }
+
+    function splitContinuousParagraph(block, content, compact, extraGap) {
+      const characters = Array.from(block.content);
+      let low = 1;
+      let high = characters.length;
+      let fittingLength = 0;
+
+      // Find the largest text prefix the current page can keep before continuing on page two.
+      while (low <= high) {
+        const middle = Math.floor((low + high) / 2);
+        const candidate = { ...block, content: characters.slice(0, middle).join('') };
+        const node = blockNode(candidate, compact);
+        if (extraGap) node.style.marginBottom = '18px';
+        content.append(node);
+        const fits = !isOverflowing(content);
+        content.removeChild(node);
+        if (fits) { fittingLength = middle; low = middle + 1; }
+        else high = middle - 1;
+      }
+      if (!fittingLength) return null;
+
+      const preferredBreak = characters.slice(0, fittingLength).join('').search(/[\s，。；、！？,.!?;:]\s*$/u);
+      const splitAt = preferredBreak > Math.max(0, fittingLength - 24) ? preferredBreak + 1 : fittingLength;
+      const firstPart = { ...block, content: characters.slice(0, splitAt).join('').trimEnd() };
+      const remaining = characters.slice(splitAt).join('').trimStart();
+      const node = blockNode(firstPart, compact);
+      if (extraGap) node.style.marginBottom = '18px';
+      content.append(node);
+      return remaining ? { ...block, content: remaining } : null;
+    }
+
+    function applyPhysicalScale() {
+      const diagonal = Math.max(5, Number($('screenDiagonal').value) || 24);
+      const [x, y] = $('screenRatio').value.split(':').map(Number);
+      const screenWidthMm = diagonal * 25.4 * x / Math.hypot(x, y);
+      const pageMm = $('orientation').value === 'portrait' ? 210 : 297;
+      const baseWidth = $('orientation').value === 'portrait' ? 794 : 1123;
+      const browserScreenWidth = Math.max(1, window.screen.width || 1920);
+      const physicalPageCssPx = browserScreenWidth * pageMm / screenWidthMm;
+      const scale = physicalPageCssPx / baseWidth * Number($('previewScale').value);
+      const baseHeight = $('orientation').value === 'portrait' ? 1123 : 794;
+      document.querySelectorAll('.paper').forEach((paper) => paper.style.setProperty('--paper-scale', scale));
+      document.querySelectorAll('.paper-wrap').forEach((wrap) => { wrap.style.width = `${baseWidth * scale}px`; wrap.style.height = `${baseHeight * scale}px`; });
+      $('previewScaleOut').textContent = `${Math.round(Number($('previewScale').value) * 100)}%`;
+      $('scaleNote').textContent = `参考尺寸：${pageMm} mm 宽，屏幕估算 ${Math.round(physicalPageCssPx)} px`;
+    }
+
+    function fillPage(blocks, content, compact, extraGap) {
+      for (const block of blocks) {
+        const node = blockNode(block, compact);
+        if (!node) continue;
+        if (extraGap && block.type !== 'heading') node.style.marginBottom = '18px';
+        content.append(node);
+      }
+      return isOverflowing(content);
+    }
+
+    function layout() {
+      const frontBlocks = parseBlocks($('frontSource').value);
+      const backBlocks = parseBlocks($('backSource').value);
+      const pagesRoot = $('pages');
+      pagesRoot.replaceChildren();
+      const first = paperTemplate(1);
+      const second = paperTemplate(2);
+      pagesRoot.append(first.wrap, second.wrap);
+      const compact = $('spacing').value === 'compact';
+      const extraGap = $('spacing').value === 'loose';
+      const frontOverflow = fillPage(frontBlocks, first.content, compact, extraGap);
+      const backOverflow = fillPage(backBlocks, second.content, compact, extraGap);
+      if (!frontBlocks.length) first.content.innerHTML = '<p class="empty">在左侧的“正面内容”中输入资料。</p>';
+      if (!backBlocks.length) second.content.innerHTML = '<p class="empty">在左侧的“背面内容”中输入资料。</p>';
+      const status = $('status');
+      if (frontOverflow || backOverflow) {
+        status.textContent = `${frontOverflow ? '正面' : ''}${frontOverflow && backOverflow ? '和' : ''}${backOverflow ? '背面' : ''}内容超出本页：请减小字号、增加分列数或压缩段落。`;
+        status.className = 'status warning';
+      } else {
+        status.textContent = '正反两页已独立排版。'; status.className = 'status';
+      }
+      applyPhysicalScale();
+    }
+
+    function selectImage(id) {
+      document.querySelectorAll('.image-block img').forEach((image) => image.classList.toggle('selected', image.dataset.imageId === id));
+      const slider = document.querySelector(`[data-size-for="${CSS.escape(id)}"]`);
+      if (slider) { slider.focus(); slider.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    }
+
+    function renderImageControls() {
+      const holder = $('images'); holder.replaceChildren();
+      images.forEach((image, id) => {
+        const item = document.createElement('div'); item.className = 'image-item';
+        const thumbnail = document.createElement('img'); thumbnail.src = image.src; thumbnail.alt = '';
+        const middle = document.createElement('div');
+        const name = document.createElement('div'); name.className = 'image-name'; name.textContent = image.name;
+        const size = document.createElement('div'); size.className = 'image-size';
+        const slider = document.createElement('input'); slider.type = 'range'; slider.min = '20'; slider.max = '100'; slider.value = image.size; slider.dataset.sizeFor = id; slider.setAttribute('aria-label', `${image.name} 的宽度`);
+        const value = document.createElement('span'); value.textContent = `${image.size}%`;
+        slider.addEventListener('input', () => { image.size = Number(slider.value); value.textContent = `${image.size}%`; layout(); });
+        size.append(slider, value); middle.append(name, size);
+        const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = '×'; remove.setAttribute('aria-label', `删除 ${image.name}`);
+        remove.addEventListener('click', () => { images.delete(id); const marker = `[[image:${id}]]`; document.querySelectorAll('.source').forEach((source) => { source.value = source.value.replace(marker, ''); }); renderImageControls(); layout(); });
+        item.append(thumbnail, middle, remove); holder.append(item);
+      });
+    }
+
+    function insertAtCursor(text) {
+      const source = document.activeElement?.classList.contains('source') ? document.activeElement : $('frontSource'); const start = source.selectionStart; const end = source.selectionEnd;
+      const before = source.value.slice(0, start); const after = source.value.slice(end);
+      const insertion = `${before && !before.endsWith('\n') ? '\n\n' : ''}${text}${after && !after.startsWith('\n') ? '\n\n' : ''}`;
+      source.value = before + insertion + after;
+      source.selectionStart = source.selectionEnd = before.length + insertion.length;
+    }
+
+    $('imageInput').addEventListener('change', async (event) => {
+      const files = [...event.target.files];
+      for (const file of files) {
+        const id = `img-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const src = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(reader.result); reader.onerror = reject; reader.readAsDataURL(file); });
+        images.set(id, { name: file.name, src, size: 80 }); insertAtCursor(`[[image:${id}]]`);
+      }
+      event.target.value = ''; renderImageControls(); layout();
+    });
+
+    ['frontSource', 'backSource', 'font', 'fontSize', 'orientation', 'columns', 'lineHeight', 'marginTop', 'marginRight', 'marginBottom', 'marginLeft', 'columnGap', 'paragraphMode', 'spacing', 'reserve', 'screenDiagonal', 'screenRatio', 'previewScale'].forEach((id) => {
+      $(id).addEventListener('input', () => {
+        $('fontSizeOut').textContent = `${$('fontSize').value} pt`;
+        $('lineHeightOut').textContent = $('lineHeight').value;
+        layout();
+      });
+      if (['orientation', 'columns', 'font', 'paragraphMode', 'spacing', 'reserve', 'screenRatio'].includes(id)) $(id).addEventListener('change', layout);
+    });
+    window.addEventListener('resize', applyPhysicalScale);
+    layout();
+  </script>
+</body>
+</html>
